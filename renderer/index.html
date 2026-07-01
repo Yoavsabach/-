@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self';"
+    />
+    <title>מייצג – Desktop</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- סרגל צד -->
+      <aside id="sidebar">
+        <div class="brand">
+          <div class="brand-mark">מ׳</div>
+          <div class="brand-text">
+            <strong>מייצג</strong>
+            <span>מרכז שליטה</span>
+          </div>
+        </div>
+
+        <nav class="nav">
+          <button class="nav-item active" data-view="home">
+            <span class="nav-icon">🏠</span><span>בית</span>
+          </button>
+        </nav>
+
+        <div class="nav-section-title">פורטלים</div>
+        <nav class="nav" id="portal-nav"><!-- ממולא דינמית --></nav>
+
+        <div class="nav-section-title">מיקרוסופט 365</div>
+        <div id="ms-sidebar" class="ms-sidebar">
+          <div class="ms-status" id="ms-status-chip">בודק חיבור…</div>
+        </div>
+
+        <div class="sidebar-footer">
+          <button class="nav-item" data-view="settings">
+            <span class="nav-icon">⚙️</span><span>הגדרות</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- אזור ראשי -->
+      <main id="main">
+        <!-- מסך בית -->
+        <section class="view active" id="view-home">
+          <header class="view-header">
+            <h1>בוקר טוב 👋</h1>
+            <div class="header-actions">
+              <button class="btn ghost" id="refresh-home">↻ רענון</button>
+              <button class="btn primary" id="quick-compose">✉️ מייל חדש</button>
+            </div>
+          </header>
+
+          <div class="cards">
+            <div class="card wide">
+              <div class="card-head">
+                <h2>📥 דואר נכנס</h2>
+                <span class="badge" id="unread-badge">—</span>
+              </div>
+              <div class="card-body" id="mail-list">
+                <div class="empty">טוען…</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>📅 יומן קרוב</h2>
+              </div>
+              <div class="card-body" id="events-list">
+                <div class="empty">טוען…</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="quick-portals">
+            <h2>גישה מהירה לפורטלים</h2>
+            <div class="tiles" id="portal-tiles"><!-- ממולא דינמית --></div>
+          </div>
+        </section>
+
+        <!-- מסך פורטל (webviews מוזרקים לכאן) -->
+        <section class="view" id="view-portal">
+          <header class="view-header portal-header">
+            <div class="portal-title">
+              <span id="portal-title-icon">🌐</span>
+              <h1 id="portal-title-name">פורטל</h1>
+            </div>
+            <div class="header-actions">
+              <button class="btn ghost" id="portal-back">← אחורה</button>
+              <button class="btn ghost" id="portal-forward">קדימה →</button>
+              <button class="btn ghost" id="portal-reload">↻ רענן</button>
+              <button class="btn ghost" id="portal-open-external">↗ בדפדפן</button>
+            </div>
+          </header>
+          <div class="webview-host" id="webview-host"></div>
+        </section>
+
+        <!-- מסך הגדרות -->
+        <section class="view" id="view-settings">
+          <header class="view-header">
+            <h1>⚙️ הגדרות</h1>
+          </header>
+
+          <div class="settings-block">
+            <h2>חיבור Microsoft 365</h2>
+            <p class="hint">
+              כדי לחבר מייל ויומן צריך לרשום אפליקציה חד-פעמית ב-Azure (חינם) ולהדביק
+              כאן את ה-<code>Application (client) ID</code>. הסבר מלא ב-README.
+            </p>
+            <label>Client ID
+              <input type="text" id="ms-client-id" placeholder="00000000-0000-0000-0000-000000000000" />
+            </label>
+            <label>Tenant (דייר)
+              <input type="text" id="ms-tenant" placeholder="common" />
+            </label>
+            <div class="row">
+              <button class="btn primary" id="ms-save-settings">שמירה</button>
+              <button class="btn" id="ms-signin">התחברות למיקרוסופט</button>
+              <button class="btn danger ghost" id="ms-signout">ניתוק</button>
+            </div>
+            <div class="ms-account" id="ms-account-info"></div>
+          </div>
+
+          <div class="settings-block">
+            <div class="row between">
+              <h2>פורטלים</h2>
+              <div>
+                <button class="btn ghost" id="portal-add">＋ הוסף פורטל</button>
+                <button class="btn ghost" id="portal-reset">שחזור ברירת מחדל</button>
+              </div>
+            </div>
+            <p class="hint">
+              ניתן לערוך שם, כתובת ולהפעיל/לכבות כל פורטל. אם כתובת אתר השתנתה — עדכנו
+              אותה כאן. "נקה התחברות" מוחק את ה-session השמור לאותו אתר.
+            </p>
+            <div id="portal-editor"><!-- ממולא דינמית --></div>
+            <div class="row">
+              <button class="btn primary" id="portal-save">שמירת פורטלים</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- מודאל תגובה מהירה / חיבור -->
+    <div class="modal-overlay" id="modal" hidden>
+      <div class="modal" id="modal-box"><!-- תוכן דינמי --></div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

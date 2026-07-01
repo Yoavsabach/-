@@ -1,0 +1,49 @@
+{
+  "portals": [
+    {
+      "id": "net_hamishpat",
+      "name": "נט המשפט",
+      "description": "מערכת בתי המשפט – תיקים, החלטות, הגשות",
+      "url": "https://www.court.gov.il/NGCS.Web.Site/",
+      "color": "#1e3a8a",
+      "icon": "⚖️",
+      "enabled": true
+    },
+    {
+      "id": "mekarkein_bareshet",
+      "name": "מקרקעין ברשת",
+      "description": "רישום והפקת נסחי טאבו מקוונים",
+      "url": "https://www.gov.il/he/service/land_registration_extract",
+      "color": "#065f46",
+      "icon": "🏗️",
+      "enabled": true
+    },
+    {
+      "id": "kelim_shluvim",
+      "name": "כלים שלובים",
+      "description": "מערכת רישום והצגת מידע מקרקעין משולב",
+      "url": "https://kelim.mlinhal.gov.il/",
+      "color": "#7c2d12",
+      "icon": "🔗",
+      "enabled": true
+    },
+    {
+      "id": "misui_mekarkein",
+      "name": "מיסוי מקרקעין",
+      "description": "רשות המסים – שומות ודיווחי מיסוי מקרקעין",
+      "url": "https://www.misim.gov.il/",
+      "color": "#7e22ce",
+      "icon": "📊",
+      "enabled": true
+    },
+    {
+      "id": "rami_sheli",
+      "name": "רמ\"י שלי",
+      "description": "רשות מקרקעי ישראל – האזור האישי",
+      "url": "https://www.gov.il/he/departments/israel_land_authority",
+      "color": "#b45309",
+      "icon": "🗺️",
+      "enabled": true
+    }
+  ]
+}

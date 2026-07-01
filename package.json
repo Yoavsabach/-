@@ -1,0 +1,36 @@
+{
+  "name": "meyatzeg-desk",
+  "productName": "מייצג – Desktop",
+  "version": "0.1.0",
+  "description": "פלטפורמת דסקטופ מרכזית למייצגים משפטיים: גישה מאוחדת לפורטלים ממשלתיים + מיקרוסופט 365 (מייל ויומן) עם תגובה מהירה",
+  "main": "electron/main.js",
+  "author": "ASCB Law",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "lint": "node --check electron/main.js && node --check electron/preload.js && node --check electron/store.js && node --check electron/microsoft/auth.js && node --check electron/microsoft/graph.js && node --check renderer/app.js",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "il.co.ascb.meyatzeg",
+    "productName": "Meyatzeg Desk",
+    "files": [
+      "electron/**/*",
+      "renderer/**/*",
+      "config/**/*",
+      "assets/**/*"
+    ],
+    "win": { "target": "nsis" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  },
+  "dependencies": {
+    "@azure/msal-node": "^2.16.2"
+  },
+  "devDependencies": {
+    "electron": "^32.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}
