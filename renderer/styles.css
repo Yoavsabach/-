@@ -226,6 +226,9 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 .portal-row input { padding: 7px 9px; }
 .portal-row .p-icon { text-align: center; font-size: 18px; }
 .portal-row .btn { padding: 6px 9px; font-size: 12px; }
+.portal-row .p-search { grid-column: 1 / -1; }
+.portal-row .p-search input { width: 100%; }
+.portal-row .p-search .lbl { font-size: 11px; color: var(--muted); margin-inline-end: 6px; }
 
 /* ---------- מודאל ---------- */
 .modal-overlay {
@@ -244,6 +247,56 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
   font-size: 26px; font-weight: 700; letter-spacing: 4px;
   background: var(--bg); padding: 12px; border-radius: 10px;
   text-align: center; margin: 12px 0; color: var(--accent);
+}
+
+/* ---------- חיפוש חוצה-פורטלים ---------- */
+.search-bar {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px;
+}
+.search-bar input { flex: 1; min-width: 240px; }
+.search-hint { flex-basis: 100%; margin: 0; }
+.search-targets { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; padding: 0 4px; }
+.search-targets label {
+  display: flex; align-items: center; gap: 5px; margin: 0;
+  font-size: 12px; color: var(--text); cursor: pointer;
+}
+
+.chk { display: flex; align-items: center; gap: 6px; margin: 0 !important; color: var(--text) !important; }
+
+/* עורך תבניות */
+.tpl-row {
+  display: grid; grid-template-columns: 1fr 2.4fr auto; gap: 8px;
+  align-items: start; padding: 10px; border: 1px solid var(--border);
+  border-radius: 9px; margin-bottom: 8px; background: var(--bg);
+}
+.tpl-row textarea { min-height: 54px; }
+
+/* בורר תבניות במודאל */
+.tpl-picker { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.tpl-chip {
+  font-size: 12px; padding: 5px 10px; border-radius: 16px; cursor: pointer;
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+}
+.tpl-chip:hover { border-color: var(--accent); }
+
+/* פלטת פקודות */
+.cmd-palette { width: min(600px, 92vw); }
+.cmd-input {
+  width: 100%; font-size: 16px; padding: 12px 14px;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 10px; color: var(--text);
+}
+.cmd-list { margin-top: 10px; max-height: 340px; overflow-y: auto; }
+.cmd-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px;
+}
+.cmd-item.active, .cmd-item:hover { background: var(--panel-2); }
+.cmd-item .cmd-kbd {
+  margin-inline-start: auto; font-size: 11px; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px;
 }
 
 /* ---------- toast ---------- */

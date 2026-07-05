@@ -54,6 +54,13 @@
             </div>
           </header>
 
+          <div class="search-bar">
+            <input type="text" id="xsearch" placeholder="חיפוש חוצה-פורטלים: מספר תיק / גוש-חלקה / ת&quot;ז…" />
+            <button class="btn primary" id="xsearch-go">🔎 חפש ופתח</button>
+            <span class="hint search-hint">הערך יועתק ללוח ותוכל להדביק בכל אתר שייפתח</span>
+          </div>
+          <div class="search-targets" id="xsearch-targets"><!-- צ׳קבוקסים לפורטלים --></div>
+
           <div class="cards">
             <div class="card wide">
               <div class="card-head">
@@ -122,6 +129,33 @@
               <button class="btn danger ghost" id="ms-signout">ניתוק</button>
             </div>
             <div class="ms-account" id="ms-account-info"></div>
+          </div>
+
+          <div class="settings-block">
+            <h2>התראות ורענון</h2>
+            <p class="hint">האפליקציה רצה ברקע (מגש המערכת) ומקפיצה התראות. כאן קובעים כל כמה זמן לבדוק ומה יתריע.</p>
+            <label>בדיקה כל (שניות)
+              <input type="text" id="pref-poll" placeholder="180" dir="ltr" style="max-width:120px" />
+            </label>
+            <label>התראה על אירוע יומן – כמה דקות מראש
+              <input type="text" id="pref-lead" placeholder="15" dir="ltr" style="max-width:120px" />
+            </label>
+            <div class="row">
+              <label class="chk"><input type="checkbox" id="pref-notify-mail" /> התראות על מייל חדש</label>
+              <label class="chk"><input type="checkbox" id="pref-notify-events" /> התראות על פגישות</label>
+              <label class="chk"><input type="checkbox" id="pref-tray" /> מזעור למגש בסגירה</label>
+            </div>
+            <div class="row"><button class="btn primary" id="prefs-save">שמירת העדפות</button></div>
+          </div>
+
+          <div class="settings-block">
+            <div class="row between">
+              <h2>תבניות תגובה מהירה</h2>
+              <button class="btn ghost" id="tpl-add">＋ תבנית חדשה</button>
+            </div>
+            <p class="hint">תשובות שמורות שאפשר להזריק בלחיצה בזמן מענה על מייל.</p>
+            <div id="tpl-editor"><!-- ממולא דינמית --></div>
+            <div class="row"><button class="btn primary" id="tpl-save">שמירת תבניות</button></div>
           </div>
 
           <div class="settings-block">

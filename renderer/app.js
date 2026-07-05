@@ -2,6 +2,7 @@
 
 // ===== מצב גלובלי =====
 let portals = [];
+let templates = [];
 const webviews = {}; // portalId -> webview element (נשמרים חיים כדי לשמור session)
 let activePortalId = null;
 
@@ -46,7 +47,29 @@ function showView(view) {
   );
 }
 
-function openPortal(id) {
+// יוצר (או מאתר) את ה-webview של פורטל מבלי להציגו. תומך ב-URL חלופי (deep-link).
+function ensureWebview(id, overrideUrl) {
+  const portal = portals.find((p) => p.id === id);
+  if (!portal) return null;
+  let wv = webviews[id];
+  if (!wv) {
+    wv = document.createElement('webview');
+    wv.setAttribute('src', overrideUrl || portal.url);
+    wv.setAttribute('partition', 'persist:portal-' + id);
+    wv.setAttribute('allowpopups', 'true');
+    webviews[id] = wv;
+    $('#webview-host').appendChild(wv);
+  } else if (overrideUrl) {
+    try {
+      wv.loadURL(overrideUrl);
+    } catch (_) {
+      wv.setAttribute('src', overrideUrl);
+    }
+  }
+  return wv;
+}
+
+function openPortal(id, overrideUrl) {
   const portal = portals.find((p) => p.id === id);
   if (!portal) return;
   activePortalId = id;
@@ -58,19 +81,9 @@ function openPortal(id) {
   $('#portal-title-icon').textContent = portal.icon || '🌐';
   $('#portal-title-name').textContent = portal.name;
 
-  const host = $('#webview-host');
   Object.values(webviews).forEach((w) => w.classList.add('hidden'));
-
-  let wv = webviews[id];
-  if (!wv) {
-    wv = document.createElement('webview');
-    wv.setAttribute('src', portal.url);
-    wv.setAttribute('partition', 'persist:portal-' + id);
-    wv.setAttribute('allowpopups', 'true');
-    webviews[id] = wv;
-    host.appendChild(wv);
-  }
-  wv.classList.remove('hidden');
+  const wv = ensureWebview(id, overrideUrl);
+  if (wv) wv.classList.remove('hidden');
 }
 
 function currentWebview() {
@@ -110,6 +123,39 @@ function renderPortals() {
     tile.addEventListener('click', () => openPortal(p.id));
     tiles.appendChild(tile);
   });
+
+  // יעדי חיפוש חוצה-פורטלים
+  const targets = $('#xsearch-targets');
+  if (targets) {
+    targets.innerHTML = '';
+    enabled.forEach((p, idx) => {
+      const lbl = document.createElement('label');
+      lbl.innerHTML =
+        `<input type="checkbox" value="${escapeHtml(p.id)}" ${idx < 2 ? 'checked' : ''}/>` +
+        `${escapeHtml(p.icon || '🌐')} ${escapeHtml(p.name)}`;
+      targets.appendChild(lbl);
+    });
+  }
+}
+
+async function runCrossSearch() {
+  const q = $('#xsearch').value.trim();
+  if (!q) return toast('הזינו מספר תיק / גוש-חלקה לחיפוש', 'err');
+  const ids = Array.from(
+    document.querySelectorAll('#xsearch-targets input:checked')
+  ).map((c) => c.value);
+  if (!ids.length) return toast('בחרו לפחות פורטל אחד', 'err');
+  const res = await window.api.search(q, ids);
+  if (!res.ok) return toast('שגיאה בחיפוש', 'err');
+  // פתיחת כל פורטל שנבחר בדפדפן המוטמע (עם ה-session המחובר), עם deep-link היכן שהוגדר
+  res.results.forEach((r) => ensureWebview(r.id, r.deep ? r.url : undefined));
+  if (res.results[0]) openPortal(res.results[0].id, res.results[0].deep ? res.results[0].url : undefined);
+  const deep = res.results.filter((r) => r.deep).length;
+  toast(
+    `"${q}" הועתק ללוח · נפתחו ${res.results.length} פורטלים` +
+      (deep ? ` (${deep} עם חיפוש ישיר)` : ' — הדבק בשדה החיפוש'),
+    'ok'
+  );
 }
 
 // ===== עורך פורטלים בהגדרות =====
@@ -127,7 +173,9 @@ function renderPortalEditor() {
       `<div style="display:flex;gap:4px">` +
       `<button class="btn ghost" data-clear="${escapeHtml(p.id)}">נקה התחברות</button>` +
       `<button class="btn danger ghost" data-del="${i}">מחק</button>` +
-      `</div>`;
+      `</div>` +
+      `<div class="p-search"><span class="lbl">קישור חיפוש (אופציונלי, {q}=הערך):</span>` +
+      `<input data-i="${i}" data-k="searchUrl" value="${escapeHtml(p.searchUrl || '')}" placeholder="https://…/search?q={q}" dir="ltr" /></div>`;
     box.appendChild(row);
   });
 
@@ -156,6 +204,69 @@ function renderPortalEditor() {
       toast(res.ok ? 'ההתחברות נוקתה' : 'שגיאה: ' + res.error, res.ok ? 'ok' : 'err');
     });
   });
+}
+
+// ===== תבניות תגובה =====
+function renderTemplateEditor() {
+  const box = $('#tpl-editor');
+  if (!box) return;
+  box.innerHTML = '';
+  templates.forEach((t, i) => {
+    const row = document.createElement('div');
+    row.className = 'tpl-row';
+    row.innerHTML =
+      `<input data-i="${i}" data-k="title" value="${escapeHtml(t.title || '')}" placeholder="כותרת" />` +
+      `<textarea data-i="${i}" data-k="body" placeholder="תוכן התבנית">${escapeHtml(t.body || '')}</textarea>` +
+      `<button class="btn danger ghost" data-del="${i}">מחק</button>`;
+    box.appendChild(row);
+  });
+  box.querySelectorAll('input,textarea').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      templates[Number(inp.dataset.i)][inp.dataset.k] = inp.value;
+    });
+  });
+  box.querySelectorAll('[data-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      templates.splice(Number(btn.dataset.del), 1);
+      renderTemplateEditor();
+    });
+  });
+}
+
+// בורר תבניות בתוך מודאל (מזריק לתיבת טקסט נתונה)
+function templatePickerHtml() {
+  if (!templates.length) return '';
+  return (
+    '<div class="tpl-picker">' +
+    templates
+      .map(
+        (t, i) => `<span class="tpl-chip" data-tpl="${i}">＋ ${escapeHtml(t.title || 'תבנית')}</span>`
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function wireTemplatePicker(targetSelector) {
+  document.querySelectorAll('.tpl-chip[data-tpl]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const t = templates[Number(chip.dataset.tpl)];
+      const ta = $(targetSelector);
+      if (t && ta) {
+        ta.value = (ta.value ? ta.value + '\n' : '') + (t.body || '');
+        ta.focus();
+      }
+    });
+  });
+}
+
+// ===== העדפות =====
+async function loadPrefs() {
+  const p = await window.api.prefs.get();
+  $('#pref-poll').value = p.pollSeconds;
+  $('#pref-lead').value = p.eventLeadMinutes;
+  $('#pref-notify-mail').checked = p.notifyMail;
+  $('#pref-notify-events').checked = p.notifyEvents;
+  $('#pref-tray').checked = p.minimizeToTray;
 }
 
 // ===== מיקרוסופט 365 =====
@@ -264,6 +375,7 @@ async function openMail(m) {
       `<div class="hint">מאת: ${escapeHtml(from)} · ${escapeHtml(fmtTime(m.receivedDateTime))}</div>` +
       `<div id="mail-body" class="hint" style="margin-top:10px;max-height:220px;overflow:auto;white-space:pre-wrap">טוען תוכן…</div>` +
       `<label>תגובה מהירה</label>` +
+      templatePickerHtml() +
       `<textarea id="reply-text" rows="5" placeholder="כתבו תשובה…"></textarea>` +
       `<div class="modal-actions">` +
       `<button class="btn primary" id="send-reply">שליחת תשובה</button>` +
@@ -273,6 +385,7 @@ async function openMail(m) {
   );
 
   $('#close-modal').addEventListener('click', closeModal);
+  wireTemplatePicker('#reply-text');
   $('#open-outlook').addEventListener('click', () => {
     if (m.webLink) window.api.openExternal(m.webLink);
   });
@@ -314,6 +427,7 @@ function openCompose() {
       `<label>נושא</label>` +
       `<input type="text" id="c-subject" />` +
       `<label>תוכן</label>` +
+      templatePickerHtml() +
       `<textarea id="c-body" rows="7"></textarea>` +
       `<div class="modal-actions">` +
       `<button class="btn primary" id="c-send">שליחה</button>` +
@@ -321,6 +435,7 @@ function openCompose() {
       `</div>`
   );
   $('#close-modal').addEventListener('click', closeModal);
+  wireTemplatePicker('#c-body');
   $('#c-send').addEventListener('click', async () => {
     const to = $('#c-to').value.trim();
     const subject = $('#c-subject').value.trim();
@@ -370,10 +485,110 @@ async function doSignIn() {
   }
 }
 
+// ===== פלטת פקודות (Ctrl+K) =====
+function buildCommands() {
+  const cmds = [
+    { icon: '🏠', label: 'מסך בית', run: () => { showView('home'); refreshHome(); } },
+    { icon: '✉️', label: 'מייל חדש', run: openCompose },
+    { icon: '↻', label: 'רענון דואר ויומן', run: refreshHome },
+    { icon: '⚙️', label: 'הגדרות', run: () => { showView('settings'); loadSettings(); } },
+    { icon: '🔑', label: 'התחברות למיקרוסופט', run: doSignIn }
+  ];
+  portals
+    .filter((p) => p.enabled !== false)
+    .forEach((p, i) =>
+      cmds.push({
+        icon: p.icon || '🌐',
+        label: 'פתח: ' + p.name,
+        kbd: i < 9 ? 'Ctrl+' + (i + 1) : '',
+        run: () => openPortal(p.id)
+      })
+    );
+  return cmds;
+}
+
+function openCommandPalette() {
+  const cmds = buildCommands();
+  let active = 0;
+  openModal(
+    `<div class="cmd-palette">` +
+      `<input class="cmd-input" id="cmd-input" placeholder="הקלד פקודה או שם פורטל…" />` +
+      `<div class="cmd-list" id="cmd-list"></div></div>`
+  );
+  const input = $('#cmd-input');
+  const list = $('#cmd-list');
+
+  function render(filter) {
+    const f = (filter || '').trim();
+    const items = cmds.filter((c) => !f || c.label.includes(f));
+    active = Math.min(active, Math.max(0, items.length - 1));
+    list.innerHTML = items
+      .map(
+        (c, i) =>
+          `<div class="cmd-item ${i === active ? 'active' : ''}" data-i="${i}">` +
+          `<span>${escapeHtml(c.icon)}</span><span>${escapeHtml(c.label)}</span>` +
+          (c.kbd ? `<span class="cmd-kbd">${escapeHtml(c.kbd)}</span>` : '') +
+          `</div>`
+      )
+      .join('');
+    list._items = items;
+    list.querySelectorAll('.cmd-item').forEach((el) => {
+      el.addEventListener('click', () => {
+        const it = items[Number(el.dataset.i)];
+        closeModal();
+        it.run();
+      });
+    });
+  }
+  render('');
+
+  input.addEventListener('input', () => render(input.value));
+  input.addEventListener('keydown', (e) => {
+    const items = list._items || [];
+    if (e.key === 'ArrowDown') { active = Math.min(active + 1, items.length - 1); render(input.value); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); render(input.value); e.preventDefault(); }
+    else if (e.key === 'Enter') { if (items[active]) { closeModal(); items[active].run(); } }
+    else if (e.key === 'Escape') closeModal();
+  });
+  input.focus();
+}
+
+function registerShortcuts() {
+  document.addEventListener('keydown', (e) => {
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === 'k') { e.preventDefault(); openCommandPalette(); return; }
+    if (ctrl && e.key.toLowerCase() === 'm') { e.preventDefault(); showView('home'); refreshHome(); return; }
+    if (ctrl && e.key === ',') { e.preventDefault(); showView('settings'); loadSettings(); return; }
+    if (ctrl && /^[1-9]$/.test(e.key)) {
+      const enabled = portals.filter((p) => p.enabled !== false);
+      const p = enabled[Number(e.key) - 1];
+      if (p) { e.preventDefault(); openPortal(p.id); }
+    }
+  });
+}
+
 // ===== אתחול =====
 async function init() {
   portals = await window.api.portals.list();
+  templates = await window.api.templates.list();
   renderPortals();
+  registerShortcuts();
+
+  // חיפוש חוצה-פורטלים
+  $('#xsearch-go').addEventListener('click', runCrossSearch);
+  $('#xsearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runCrossSearch();
+  });
+
+  // עדכוני רקע (מונה דואר / רענון אוטומטי)
+  window.api.onPoll((data) => {
+    if (data && typeof data.unread === 'number') {
+      $('#unread-badge').textContent = data.unread;
+    }
+  });
+  window.api.onPollRefreshed(() => {
+    if ($('#view-home').classList.contains('active')) refreshHome();
+  });
 
   // ניווט בסרגל הצד
   $$('#sidebar .nav-item[data-view]').forEach((b) => {
@@ -447,6 +662,28 @@ async function init() {
     toast('הפורטלים נשמרו ✓', 'ok');
   });
 
+  // תבניות תגובה
+  $('#tpl-add').addEventListener('click', () => {
+    templates.push({ id: 't' + Date.now(), title: 'תבנית חדשה', body: '' });
+    renderTemplateEditor();
+  });
+  $('#tpl-save').addEventListener('click', async () => {
+    templates = await window.api.templates.save(templates);
+    toast('התבניות נשמרו ✓', 'ok');
+  });
+
+  // העדפות התראות
+  $('#prefs-save').addEventListener('click', async () => {
+    await window.api.prefs.save({
+      pollSeconds: Math.max(30, parseInt($('#pref-poll').value, 10) || 180),
+      eventLeadMinutes: Math.max(1, parseInt($('#pref-lead').value, 10) || 15),
+      notifyMail: $('#pref-notify-mail').checked,
+      notifyEvents: $('#pref-notify-events').checked,
+      minimizeToTray: $('#pref-tray').checked
+    });
+    toast('ההעדפות נשמרו ✓', 'ok');
+  });
+
   await refreshHome();
 }
 
@@ -455,6 +692,8 @@ async function loadSettings() {
   $('#ms-client-id').value = cfg.clientId || '';
   $('#ms-tenant').value = cfg.tenant || 'common';
   renderPortalEditor();
+  renderTemplateEditor();
+  loadPrefs();
   refreshMsStatus();
 }
 

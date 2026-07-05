@@ -1,6 +1,17 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, session } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  shell,
+  session,
+  Tray,
+  Menu,
+  Notification,
+  nativeImage,
+  clipboard
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -11,9 +22,18 @@ const { GraphClient } = require('./microsoft/graph');
 const isDev = process.argv.includes('--dev');
 
 let mainWindow = null;
+let tray = null;
 let store = null;
 let msAuth = null;
 let graph = null;
+let pollTimer = null;
+
+// מצב אחרון שנראה – לזיהוי "חדש" מול התראות שכבר הוקפצו
+const seen = {
+  mailIds: new Set(),
+  notifiedEventIds: new Set(),
+  primed: false
+};
 
 // ---------- הגדרות ואחסון ----------
 
@@ -42,6 +62,23 @@ function getPortals() {
 
 function getMsSettings() {
   return store.get('microsoft', { clientId: '', tenant: 'common' });
+}
+
+function getPrefs() {
+  return store.get('prefs', {
+    pollSeconds: 180,
+    notifyMail: true,
+    notifyEvents: true,
+    eventLeadMinutes: 15,
+    minimizeToTray: true
+  });
+}
+
+function getTemplates() {
+  return store.get('templates', [
+    { id: 't1', title: 'התקבל, מטפל', body: 'שלום,\nהתקבל. אני מטפל ואחזור אליך בהקדם.\nבברכה' },
+    { id: 't2', title: 'אישור קבלה', body: 'שלום,\nאני מאשר קבלת הודעתך. תודה.' }
+  ]);
 }
 
 function buildMsAuth() {
@@ -88,7 +125,152 @@ function createWindow() {
     return { action: 'allow' };
   });
 
+  // סגירת החלון ממזערת למגש (כדי שהתראות ימשיכו לעבוד ברקע)
+  mainWindow.on('close', (e) => {
+    if (!app.isQuitting && getPrefs().minimizeToTray) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
   if (isDev) mainWindow.webContents.openDevTools({ mode: 'detach' });
+}
+
+function showWindow() {
+  if (!mainWindow) return createWindow();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+// ---------- מגש מערכת (Tray) ----------
+
+function trayImage() {
+  const p = path.join(__dirname, '..', 'assets', 'tray.png');
+  try {
+    const img = nativeImage.createFromPath(p);
+    if (!img.isEmpty()) return img;
+  } catch (_) {
+    /* fallback */
+  }
+  return nativeImage.createEmpty();
+}
+
+function createTray() {
+  try {
+    tray = new Tray(trayImage());
+  } catch (err) {
+    console.error('[tray] כשל ביצירת מגש:', err.message);
+    return;
+  }
+  tray.setToolTip('מייצג – Desktop');
+  tray.on('click', showWindow);
+  rebuildTrayMenu(0);
+}
+
+function rebuildTrayMenu(unread) {
+  if (!tray) return;
+  const menu = Menu.buildFromTemplate([
+    { label: 'פתיחת המרכז', click: showWindow },
+    {
+      label: unread ? `דואר שלא נקרא: ${unread}` : 'אין דואר חדש',
+      enabled: false
+    },
+    { type: 'separator' },
+    {
+      label: 'רענון עכשיו',
+      click: () => pollOnce(true)
+    },
+    { type: 'separator' },
+    {
+      label: 'יציאה',
+      click: () => {
+        app.isQuitting = true;
+        app.quit();
+      }
+    }
+  ]);
+  tray.setContextMenu(menu);
+  tray.setToolTip(unread ? `מייצג – ${unread} הודעות שלא נקראו` : 'מייצג – Desktop');
+}
+
+function notify(title, body, onClick) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({
+    title,
+    body,
+    icon: path.join(__dirname, '..', 'assets', 'icon.png')
+  });
+  if (onClick) n.on('click', onClick);
+  n.show();
+}
+
+// ---------- Poller ברקע: דואר ויומן ----------
+
+async function pollOnce(manual) {
+  const prefs = getPrefs();
+  if (!msAuth || !msAuth.available()) return;
+  const token = await msAuth.getTokenSilent();
+  if (!token) return;
+
+  try {
+    const [messages, unread, events] = await Promise.all([
+      graph.inbox(20),
+      graph.unreadCount(),
+      graph.upcomingEvents(1)
+    ]);
+
+    // עדכון מונה מגש + יידוע הממשק
+    rebuildTrayMenu(unread);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('poll:update', { unread });
+    }
+
+    // התראות על מייל חדש (רק אחרי טעינה ראשונית, כדי לא להציף)
+    if (prefs.notifyMail && seen.primed) {
+      const fresh = messages.filter((m) => !m.isRead && !seen.mailIds.has(m.id));
+      if (fresh.length === 1) {
+        const m = fresh[0];
+        const from = m.from?.emailAddress?.name || m.from?.emailAddress?.address || '';
+        notify(`📥 מייל חדש מ־${from}`, m.subject || '(ללא נושא)', showWindow);
+      } else if (fresh.length > 1) {
+        notify('📥 דואר חדש', `${fresh.length} הודעות חדשות בתיבה`, showWindow);
+      }
+    }
+    messages.forEach((m) => {
+      if (!m.isRead) seen.mailIds.add(m.id);
+    });
+
+    // התראות על אירוע קרוב
+    if (prefs.notifyEvents) {
+      const now = Date.now();
+      const lead = (prefs.eventLeadMinutes || 15) * 60 * 1000;
+      events.forEach((ev) => {
+        if (ev.isAllDay || seen.notifiedEventIds.has(ev.id)) return;
+        const startIso = ev.start?.dateTime ? ev.start.dateTime + 'Z' : null;
+        if (!startIso) return;
+        const startMs = new Date(startIso).getTime();
+        const diff = startMs - now;
+        if (diff > 0 && diff <= lead) {
+          seen.notifiedEventIds.add(ev.id);
+          const mins = Math.max(1, Math.round(diff / 60000));
+          notify(`📅 בעוד ${mins} דק׳`, ev.subject || '(ללא כותרת)', showWindow);
+        }
+      });
+    }
+
+    seen.primed = true;
+    if (manual && mainWindow) mainWindow.webContents.send('poll:refreshed');
+  } catch (err) {
+    if (isDev) console.error('[poll] שגיאה:', err.message);
+  }
+}
+
+function startPoller() {
+  if (pollTimer) clearInterval(pollTimer);
+  const secs = Math.max(30, getPrefs().pollSeconds || 180);
+  pollOnce(false);
+  pollTimer = setInterval(() => pollOnce(false), secs * 1000);
 }
 
 // ---------- IPC: פורטלים ----------
@@ -237,18 +419,71 @@ ipcMain.handle('app:openExternal', (_e, url) => {
   return { ok: true };
 });
 
+ipcMain.handle('app:copy', (_e, text) => {
+  clipboard.writeText(String(text == null ? '' : text));
+  return { ok: true };
+});
+
+// ---------- IPC: תבניות תגובה ----------
+
+ipcMain.handle('templates:list', () => getTemplates());
+ipcMain.handle('templates:save', (_e, templates) => {
+  store.set('templates', templates || []);
+  return getTemplates();
+});
+
+// ---------- IPC: העדפות ----------
+
+ipcMain.handle('prefs:get', () => getPrefs());
+ipcMain.handle('prefs:save', (_e, prefs) => {
+  const cur = getPrefs();
+  store.set('prefs', { ...cur, ...prefs });
+  startPoller(); // החלת מרווח ריענון חדש
+  return getPrefs();
+});
+
+// ---------- IPC: חיפוש חוצה-פורטלים ----------
+// מעתיק את מזהה החיפוש (מספר תיק / גוש-חלקה) ללוח, ומחזיר לכל פורטל
+// שנבחר קישור פתיחה. אם הוגדר searchUrl עם התבנית {q} – נוצר deep-link.
+
+ipcMain.handle('search:run', (_e, query, portalIds) => {
+  clipboard.writeText(String(query || ''));
+  const all = getPortals();
+  const targets = all.filter((p) => (portalIds || []).includes(p.id));
+  const results = targets.map((p) => {
+    let url = p.url;
+    let deep = false;
+    if (p.searchUrl && p.searchUrl.includes('{q}')) {
+      url = p.searchUrl.replace('{q}', encodeURIComponent(query || ''));
+      deep = true;
+    }
+    return { id: p.id, name: p.name, url, deep };
+  });
+  return { ok: true, copied: query, results };
+});
+
 // ---------- מחזור חיים ----------
 
 app.whenReady().then(() => {
   store = new JsonStore(userDataDir(), 'settings.json');
   buildMsAuth();
   createWindow();
+  createTray();
+  startPoller();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    else showWindow();
   });
 });
 
+// אפליקציית מגש – לא יוצאים בסגירת חלון (התראות ממשיכות ברקע).
+// יציאה אמיתית דרך תפריט המגש או Cmd+Q.
+app.on('before-quit', () => {
+  app.isQuitting = true;
+});
+
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // נשארים חיים במגש; יציאה מפורשת בלבד תסגור את האפליקציה.
+  if (process.platform !== 'darwin' && !getPrefs().minimizeToTray) app.quit();
 });

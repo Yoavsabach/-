@@ -34,5 +34,33 @@ contextBridge.exposeInMainWorld('api', {
     }
   },
 
-  openExternal: (url) => ipcRenderer.invoke('app:openExternal', url)
+  openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
+  copy: (text) => ipcRenderer.invoke('app:copy', text),
+
+  // תבניות תגובה
+  templates: {
+    list: () => ipcRenderer.invoke('templates:list'),
+    save: (templates) => ipcRenderer.invoke('templates:save', templates)
+  },
+
+  // העדפות
+  prefs: {
+    get: () => ipcRenderer.invoke('prefs:get'),
+    save: (prefs) => ipcRenderer.invoke('prefs:save', prefs)
+  },
+
+  // חיפוש חוצה-פורטלים
+  search: (query, portalIds) => ipcRenderer.invoke('search:run', query, portalIds),
+
+  // עדכוני poll מהרקע (מונה דואר / רענון)
+  onPoll: (cb) => {
+    const h = (_e, data) => cb(data);
+    ipcRenderer.on('poll:update', h);
+    return () => ipcRenderer.removeListener('poll:update', h);
+  },
+  onPollRefreshed: (cb) => {
+    const h = () => cb();
+    ipcRenderer.on('poll:refreshed', h);
+    return () => ipcRenderer.removeListener('poll:refreshed', h);
+  }
 });
